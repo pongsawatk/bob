@@ -88,6 +88,18 @@ test("directory intent no match → not-found template", async () => {
   assert.match(r.text, /ยังไม่พบ/);
 });
 
+test("a People lookup without a person or team asks for the missing target", async () => {
+  for (const [query, subIntent, expected] of [
+    ["หัวหน้าของคนนี้ชื่ออะไร", "REPORTING_LINE", /หมายถึงใคร/],
+    ["อายุงานเป็นเท่าไร", "TENURE", /หมายถึงใคร/],
+    ["สมาชิกทีมนี้มีใครบ้าง", "TEAM_ROSTER", /หมายถึงทีมไหน/],
+  ] as const) {
+    const result = await handlePeopleQuery(query, deps(intent(subIntent, {})));
+    assert.equal(result.errorStage, "NEEDS_CLARIFICATION");
+    assert.match(result.text, expected);
+  }
+});
+
 test("responder post-check still guards the wired path (intruder name → fallback)", async () => {
   const d = deps(intent("PERSON_LOOKUP", { personRef: "โบ๊ท" }), "จริง ๆ คุณอินทรา ก็ช่วยได้ครับ");
   const r = await handlePeopleQuery("พี่โบ๊ท", d);

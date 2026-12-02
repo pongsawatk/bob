@@ -1,5 +1,24 @@
 export interface QueryTurn { role: 'user' | 'assistant'; content: string }
 
+export function isoNumbers(text: string): string[] {
+  return [...text.matchAll(/\biso\s*(?:\/\s*iec\s*)?(\d{4,5}(?:-\d+)*)(?![\da-z-])/gi)].map(match => match[1]!);
+}
+
+/** Keep document lookups distinct from questions about a standard or TLS certificates. */
+export function requestedITCertificates(question: string, history: readonly QueryTurn[] = []): string[] {
+  const q = canonicalQuery(question).trim();
+  if (/คืออะไร|หมายถึงอะไร|ต่างกัน|เปรียบเทียบ|ข้อกำหนด|วิธี(?:ขอ|ต่ออายุ)|ทำอย่างไร|ทำยังไง|ใคร(?:เป็น|ดูแล|รับผิดชอบ)|^(?:what|how|who|why)\b|\b(?:ssl|tls|https)\b/i.test(q)) return [];
+  if (/(?:ใบรับรอง|\bcer(?:t(?:ificate)?)?\b|ไฟล์|เอกสาร|ลิงก์|ดาวน์โหลด|\b(?:pdf|download)\b)/i.test(q)) {
+    const codes = [...isoNumbers(q), ...[...q.matchAll(/\bcer(?:t(?:ificate)?)?\s+(\d{4,5})(?![\da-z-])/gi)].map(m => m[1]!)];
+    if (codes.length) return [...new Set(codes)];
+  }
+  if (/^(?:อยากได้|ขอ|ส่ง(?:ให้)?|เปิด)?\s*(?:ลิงก์(?:เอกสาร|ดาวน์โหลด)?|ไฟล์(?:แนบ|\s*pdf)?|เอกสาร|pdf)(?:\s|หน่อย|ด้วย|ครับ|คะ|ค่ะ|ได้ไหม|[?!])*$/i.test(q)) {
+    const previous = history.filter(turn => turn.role === 'user').at(-1);
+    if (previous) return requestedITCertificates(previous.content);
+  }
+  return [];
+}
+
 /** Vocabulary only: never supplies a policy fact or an employee identity. */
 export function canonicalQuery(text: string): string {
   return text.normalize('NFC').toLowerCase()

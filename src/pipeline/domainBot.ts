@@ -9,8 +9,10 @@ import { guardEligibility } from '../prompts/systemPolicy.js';
 import { timesheetEditGap } from '../kb/taskEvidence.js';
 import { getITBundle, IT_COLLECTION_ID } from '../kb/it.js';
 import { validateITAnswer, IT_UNAVAILABLE, IT_REFUSED, asksForCredential, firstNavigation } from '../kb/itAnswer.js';
+import { findITCertificates, type DocumentOutcome } from '../kb/itCertificates.js';
+import type { AnswerStatus } from './outcome.js';
 import {policyEvidenceAnswer,guardTrainingUnit,roomAvailabilityAnswer} from '../kb/policyEvidence.js';
-import { answerQuery, queryConcepts, retrievalQuery } from '../kb/query.js';
+import { answerQuery, queryConcepts, requestedITCertificates, retrievalQuery } from '../kb/query.js';
 import { modelSettings } from '../llm/modelConfig.js';
 import { callDomainLLM } from '../llm/experimentContext.js';
 import { renderPrompt } from '../prompts/render.js';
@@ -36,7 +38,8 @@ export interface DomainResult extends LLMResult {
   evidenceGap?: 'timesheet_edit_workflow';
   itCollectionId?: string;
   citationGuarded?: boolean;
-  answerStatus?: 'refused' | 'no_information';
+  answerStatus?: AnswerStatus;
+  documentOutcome?: DocumentOutcome;
   leavePayGuarded?: boolean;
   draftGrounded?: boolean;
 }
@@ -140,11 +143,21 @@ export async function callDomainBot(
     if (asksToShareOwnToken(message)) return {category,text:OWN_TOKEN_SETUP,model:'',promptVersion:'',promptMs:0,kbMs:0,latencyMs:0,costUsd:0,usage:{inputTokens:0,outputTokens:0,cacheReadTokens:0,cacheWriteTokens:0}};
     if (asksForCredential(message)) return {category,text:IT_REFUSED,answerStatus:'refused',model:'',promptVersion:'',promptMs:0,kbMs:0,latencyMs:0,costUsd:0,usage:{inputTokens:0,outputTokens:0,cacheReadTokens:0,cacheWriteTokens:0}};
     const tKb = Date.now();
+    const certificateCodes = requestedITCertificates(message, history);
     const kb = await (kbSources.getITBundle ?? getITBundle)();
     const kbMs = Date.now() - tKb;
     if (!kb) return { category, text: IT_UNAVAILABLE, model: '', promptVersion: '', promptMs: 0, kbMs,
+      ...(certificateCodes.length ? { answerStatus: 'failed' as const, documentOutcome: 'unavailable' as const } : {}),
       itCollectionId: IT_COLLECTION_ID, latencyMs: 0, costUsd: 0,
       usage: { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0 } };
+    if (certificateCodes.length) {
+      const result = findITCertificates(certificateCodes, kb);
+      const answerStatus = result.documentOutcome === 'attachment_link' ? 'answered'
+        : result.documentOutcome === 'document_link' ? 'partial' : 'no_information';
+      return { ...result, category, answerStatus, model: '', promptVersion: '', promptMs: 0, kbMs: Date.now() - tKb,
+        itCollectionId: IT_COLLECTION_ID, latencyMs: 0, costUsd: 0,
+        usage: { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0 } };
+    }
     const kbSelect = selectDocs(message, kb, history);
     const first=firstNavigation(kbSelect,answerQuery(message,history));
     if(first) return {category,text:first,model:'',promptVersion:'',promptMs:0,kbMs,kbSelect,itCollectionId:IT_COLLECTION_ID,latencyMs:0,costUsd:0,usage:{inputTokens:0,outputTokens:0,cacheReadTokens:0,cacheWriteTokens:0}};

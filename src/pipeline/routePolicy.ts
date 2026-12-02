@@ -1,4 +1,4 @@
-import { canonicalQuery, retrievalQuery, queryConcepts, type QueryTurn } from '../kb/query.js';
+import { canonicalQuery, retrievalQuery, queryConcepts, requestedITCertificates, type QueryTurn } from '../kb/query.js';
 import type { RouterResult } from './router.js';
 import { draftSource, generalBoundary } from './conversationIntent.js';
 import { calendarAnswer } from '../kb/holidays.js';
@@ -9,6 +9,7 @@ export function decideRoute(route: Pick<RouterResult, 'category' | 'needsClarifi
   if (route.category === 'UNKNOWN') return { category: 'UNKNOWN', reason: 'unknown_route' };
   const boundary=generalBoundary(question,history);
   if(boundary) return {category:'GENERAL',reason:'conversation_boundary',clarification:boundary};
+  if (requestedITCertificates(question, history).length) return { category: 'IT', reason: 'it_certificate' };
   const q = retrievalQuery(question, history);
   const current = canonicalQuery(question);
   const topics = queryConcepts(current);

@@ -14,6 +14,7 @@ export function mergeSnapshots(snapshots: Snapshot[]): SnapshotTurn[] {
       const prev = merged.get(t.id);
       merged.set(t.id, { ...t,
         answerStatus: t.answerStatus && t.answerStatus !== 'unknown' ? t.answerStatus : prev?.answerStatus ?? 'unknown',
+        documentOutcome: t.documentOutcome ?? prev?.documentOutcome,
         outcomeSource: t.outcomeSource && t.outcomeSource !== 'unknown' ? t.outcomeSource : prev?.outcomeSource ?? 'unknown',
         deliveryStatus: t.deliveryStatus && t.deliveryStatus !== 'not_recorded' ? t.deliveryStatus : prev?.deliveryStatus ?? 'not_recorded',
       });
@@ -30,14 +31,15 @@ export function snapshotTurns(turns: NormalizedTurn[], key: string): SnapshotTur
     tsMs: t.tsMs, dayKey: t.dayKey, intent: t.intent, latencyMs: t.latencyMs,
     costUsd: t.costUsd, outputTokens: t.outputTokens, truncated: t.truncated,
     fromCache: t.fromCache, channel: t.channel, hasCategory: t.hasCategory, hasLatency: t.hasLatency,
-    answerStatus: t.answerStatus, outcomeSource: t.outcomeSource, deliveryStatus: t.deliveryStatus, reviewRequired: t.reviewRequired,
+    answerStatus: t.answerStatus, documentOutcome: t.documentOutcome, outcomeSource: t.outcomeSource, deliveryStatus: t.deliveryStatus, reviewRequired: t.reviewRequired,
   }));
 }
-export function qualityCounts(turns: Pick<NormalizedTurn, 'answerStatus' | 'deliveryStatus'>[]) {
-  const answer: Record<string, number> = {}, delivery: Record<string, number> = {};
+export function qualityCounts(turns: Pick<NormalizedTurn, 'answerStatus' | 'deliveryStatus' | 'documentOutcome'>[]) {
+  const answer: Record<string, number> = {}, delivery: Record<string, number> = {}, document: Record<string, number> = {};
   for (const t of turns) {
     const a = t.answerStatus ?? 'unknown', d = t.deliveryStatus ?? 'not_recorded';
     answer[a] = (answer[a] ?? 0) + 1; delivery[d] = (delivery[d] ?? 0) + 1;
+    if (t.documentOutcome) document[t.documentOutcome] = (document[t.documentOutcome] ?? 0) + 1;
   }
-  return { answer, delivery, note: 'Operational labels; answered does not establish factual correctness. Legacy turns remain unknown.' };
+  return { answer, delivery, document, note: 'Operational labels; answered does not establish factual correctness. Document outcomes cover instrumented requests only.' };
 }

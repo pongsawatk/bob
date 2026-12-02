@@ -40,6 +40,7 @@ export function applySystemPolicy(name: string, text: string): string {
   if (['hr', 'it', 'product', 'general'].includes(name)) text += `\n\n${EVIDENCE_POLICY}`;
   if (name === 'insight-analysis') text = text.replaceAll('HR|PRODUCT|GENERAL|PEOPLE|UNKNOWN', 'HR|PRODUCT|IT|GENERAL|PEOPLE|UNKNOWN');
   if (name === 'router') {
+    text += '\nคำขอลิงก์หรือไฟล์ใบรับรองมาตรฐาน ISO ขององค์กรอยู่ใน ISO & Certificates ของ IT Shared doc ให้จัดเป็น IT เช่น “ขอเอกสารใบ cer iso29110 หน่อย” หรือ “มีไฟล์ Cer 29110 ไหม” ส่วนคำถามความหมายของมาตรฐานเป็น GENERAL';
     text = text.replaceAll('HR|PRODUCT|GENERAL|PEOPLE|UNKNOWN', 'HR|PRODUCT|IT|GENERAL|PEOPLE|UNKNOWN').replaceAll('5 ตัวเลือก', '6 ตัวเลือก');
     if (!text.includes('- IT ')) text += '\n- IT = คู่มือการตั้งค่า/ใช้งาน/แก้ปัญหา IT เช่น VPN, Netbird, Google 2SV, Dokploy, AI Tools, Claude, Kiro, Outline MCP; สิทธิ์เบิกอุปกรณ์เป็น HR; บุคคลในทีม IT เป็น PEOPLE';
   }

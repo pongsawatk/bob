@@ -317,6 +317,11 @@ async function handleSinglePeopleQuery(
     if (response.teamHasNoMatchingRole) return finish(`พบทีม ${response.filtersApplied.team || response.filtersApplied.bu} แต่ไม่พบสมาชิกที่มีตำแหน่งตรงกับ ${intent.searchParams.role} ในทะเบียนครับ`,0,false,{errorStage:'NO_RESULT'});
     const target=[intent.searchParams.personRef,intent.searchParams.team,intent.searchParams.bu].filter(Boolean).join(' / ');
     if (!target && /(?:email|อีเมล|เมล).*(?:เขา|ด้วย)?/i.test(query)) return finish('หมายถึงอีเมลของใครหรือทีมไหนครับ? ระบุชื่อเพิ่มได้เลย',0,false,{errorStage:'NEEDS_CLARIFICATION'});
+    if (!target && !isSelf && ['PERSON_LOOKUP', 'REPORTING_LINE', 'TENURE', 'TEAM_ROSTER'].includes(intent.subIntent)) {
+      const question = intent.subIntent === 'TEAM_ROSTER' ? 'หมายถึงทีมไหนครับ? ระบุชื่อทีมหรือสังกัดได้เลย'
+        : 'หมายถึงใครครับ? ระบุชื่อเต็มหรือชื่อเล่นพร้อมสังกัดได้เลย';
+      return finish(question, 0, false, { errorStage: 'NEEDS_CLARIFICATION' });
+    }
     return finish(target?`ยังไม่พบข้อมูลที่ตรงกับ ${target} ในทะเบียนครับ ลองระบุชื่อเต็มหรือ Org / Sub Org เพิ่มได้`:templateFallback([]), 0, true, { errorStage: "NO_RESULT", retrievalFallback: true });
   }
   if ((ctx.offset??0)>0 && !response.results.length) return finish('แสดงสมาชิกที่ตรงกับเงื่อนไขครบแล้วครับ',response.totalMatches);

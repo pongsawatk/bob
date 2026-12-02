@@ -175,9 +175,10 @@ export async function runPipelineTraced(input: PipelineInput, trace: LFTrace, de
   });
 
   const peopleConversation = peopleEnabled() ? await readPeopleConversation(userId,sessionId) : undefined;
-  const decision = peopleEnabled() && routed.category !== 'UNKNOWN' && isPeopleFollowUp(message,peopleConversation)
+  const policyDecision = decideRoute(routed, message, history);
+  const decision = policyDecision.reason !== 'it_certificate' && peopleEnabled() && routed.category !== 'UNKNOWN' && isPeopleFollowUp(message,peopleConversation)
     ? {category:'PEOPLE' as const,reason:'people_context',clarification:undefined}
-    : decideRoute(routed, message, history);
+    : policyDecision;
   // The People handler owns person/team ambiguity and can offer real candidates.
   if (peopleEnabled() && decision.category==='PEOPLE' && decision.reason!=='missing_person') decision.clarification=undefined;
   Object.assign(baseMeta, { originalCategory: routed.category, routeReason: decision.reason });
@@ -330,12 +331,14 @@ export async function runPipelineTraced(input: PipelineInput, trace: LFTrace, de
       category: routed.category,
       confidence: routed.confidence,
       ...domainOutcome(botResult.text, routed.category),
-      ...(botResult.answerStatus ? {answerStatus:botResult.answerStatus,outcomeSource:'deterministic'} : {}),
+      ...(botResult.answerStatus ? {answerStatus:botResult.answerStatus,outcomeSource:'deterministic',
+        reviewRequired: ['partial', 'no_information', 'failed'].includes(botResult.answerStatus)} : {}),
       ...(botResult.finishReason === 'length' ? { answerStatus: 'partial', outcomeSource: 'finish_reason', reviewRequired: true } : {}),
       ...(botResult.evidenceGap ? { answerStatus: 'partial', outcomeSource: 'deterministic', evidenceGap: botResult.evidenceGap, reviewRequired: true } : {}),
       eligibilityGuarded: botResult.eligibilityGuarded ?? false,
       leavePayGuarded: botResult.leavePayGuarded ?? false,
       itCollectionId: botResult.itCollectionId,
+      documentOutcome: botResult.documentOutcome,
       citationGuarded: botResult.citationGuarded,
       // Flag only — never the profile content (keeps PII out of Langfuse).
       hasProfile: !!profileBlock,

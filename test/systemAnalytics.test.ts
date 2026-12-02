@@ -35,3 +35,15 @@ test('overlapping archives deduplicate turns and reject key rotation', () => {
   assert.equal(mergeSnapshots([old, newer])[0]?.deliveryStatus, 'sent');
   assert.throws(() => mergeSnapshots([old, { ...newer, pseudonymKeyId: 'different' }]));
 });
+
+test('document delivery is counted separately and survives a legacy overlapping export', () => {
+  const rows = ['attachment_link', 'document_link', 'not_found', 'unavailable'].map((documentOutcome, i) => ({
+    ...trace, id: String(i), metadata: { ...trace.metadata, documentOutcome },
+  }));
+  const turns = normalizeAll([...rows, trace]);
+  const snapshots = snapshotTurns(turns, 'fixture');
+  const old = { schemaVersion: 1, pseudonymKeyId: snapshotKeyId('fixture'), exportedAt: '2026-09-08', turns: snapshots };
+  const newer = { ...old, exportedAt: '2026-09-09', turns: snapshots.map(t => ({ ...t, documentOutcome: undefined })) };
+  const counts = qualityCounts(mergeSnapshots([old, newer]));
+  assert.deepEqual(counts.document, { attachment_link: 1, document_link: 1, not_found: 1, unavailable: 1 });
+});

@@ -83,6 +83,7 @@ export interface NormalizedTurn {
   hasCategory: boolean; // completeness signal
   hasLatency: boolean; // completeness signal
   answerStatus?: string;
+  documentOutcome?: string;
   outcomeSource?: string;
   deliveryStatus?: string;
   reviewRequired?: boolean;
@@ -192,6 +193,8 @@ export function normalizeTrace(t: RawTrace): NormalizedTurn | null {
     hasCategory: catRaw != null,
     hasLatency: latencyMs > 0,
     answerStatus: ['answered', 'clarification', 'no_information', 'partial', 'refused', 'failed'].includes(String(md.answerStatus)) ? String(md.answerStatus) : 'unknown',
+    ...(['attachment_link', 'document_link', 'not_found', 'unavailable'].includes(String(md.documentOutcome))
+      ? { documentOutcome: String(md.documentOutcome) } : {}),
     outcomeSource: ['deterministic', 'text_heuristic', 'router'].includes(String(md.outcomeSource)) ? String(md.outcomeSource) : 'unknown',
     deliveryStatus: ['sent', 'failed', 'cancelled', 'unknown'].includes(String(md.deliveryStatus)) ? String(md.deliveryStatus) : 'not_recorded',
     reviewRequired: md.reviewRequired === true,
