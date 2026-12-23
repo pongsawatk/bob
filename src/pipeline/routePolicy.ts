@@ -1,4 +1,4 @@
-import { canonicalQuery, retrievalQuery, queryConcepts, requestedITCertificates, type QueryTurn } from '../kb/query.js';
+import { canonicalQuery, isPerDiemFollowUp, retrievalQuery, queryConcepts, requestedITCertificates, type QueryTurn } from '../kb/query.js';
 import type { RouterResult } from './router.js';
 import { draftSource, generalBoundary } from './conversationIntent.js';
 import { calendarAnswer } from '../kb/holidays.js';
@@ -13,6 +13,8 @@ export function decideRoute(route: Pick<RouterResult, 'category' | 'needsClarifi
   const q = retrievalQuery(question, history);
   const current = canonicalQuery(question);
   const topics = queryConcepts(current);
+  if (isPerDiemFollowUp(question, history))
+    return {category:'HR', reason:'per_diem_follow_up'};
   if (calendarAnswer(question)) return {category:'HR',reason:'company_holiday_calendar'};
   if (topics.includes('org_chart') && /ลิงก์|ดู(?:ได้)?ที่ไหน|ดู.*ได้ที่ไหน|เปิด(?:ดู)?ที่ไหน|หาได้ที่ไหน/.test(current) &&
       !/รายชื่อ|อีเมล|ส่งออก|ดาวน์โหลด.*ทะเบียน/.test(current))

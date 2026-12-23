@@ -3,7 +3,7 @@ import { Client } from '@upstash/qstash';
 import { getRedis } from '../store/redis.js';
 import { env } from '../env.js';
 import { callLLM } from '../llm/openrouter.js';
-import { ARMS, type ExperimentArm } from '../llm/modelConfig.js';
+import { ARMS, modelSettings, type ExperimentArm } from '../llm/modelConfig.js';
 import type { EvaluationSnapshot } from '../llm/experimentContext.js';
 import { guardEligibility } from '../prompts/systemPolicy.js';
 import { validateITAnswer } from '../kb/itAnswer.js';
@@ -48,12 +48,21 @@ export async function saveHumanReview(id: string, review: NonNullable<Evaluation
   await r.set(key(id), { ...job, review }, { ex: RESULT_TTL });
 }
 
+/** Sonnet 5.6 is measured against the model and effort configured for the category.
+ * Undefined when no arm matches both or the baseline is Sonnet 5.6 itself (the default). */
+function controlArm(arm: ExperimentArm, category: EvaluationSnapshot['category']): ExperimentArm | undefined {
+  if (arm !== 'sonnet56-medium') return arm === 'sonnet5-medium' ? 'sonnet55-medium' : 'sonnet5-medium';
+  const baseline = modelSettings(category);
+  return (Object.keys(ARMS) as ExperimentArm[]).find(a => a !== arm && ARMS[a].model === baseline.model && ARMS[a].effort === baseline.effort);
+}
+
 /** Only the job ID travels through QStash. The snapshot stays in existing Redis. */
 export async function enqueueEvaluation(snapshot: EvaluationSnapshot, traceId: string, config: EvaluationConfig): Promise<string | undefined> {
   const r = getRedis();
   if (!r || !sampled(config, traceId)) return;
-  // No comparison against itself. Pilot answers get a Sonnet 5 control replay.
-  const arm: ExperimentArm = snapshot.result.requestedModel === ARMS[config.arm].model ? 'sonnet5-medium' : config.arm;
+  // No comparison against itself: an answer served by the arm is replayed on its control.
+  const arm = snapshot.result.requestedModel === ARMS[config.arm].model ? controlArm(config.arm, snapshot.category) : config.arm;
+  if (!arm) return;
   const id = randomUUID();
   const job: EvaluationJob = { id, traceId, arm, createdAt: new Date().toISOString(), status: 'pending', snapshot };
   await r.set(key(id), job, { ex: 86400 });

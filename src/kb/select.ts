@@ -24,6 +24,13 @@ const TITLE_WEIGHT = 3; // a hit in the title counts more than in the body
 // "ได้บ้าง" / "อะไรบ้าง" / "กี่ประเภท" are the common enumerate markers.
 const BROAD = /อะไร\S{0,6}บ้าง|มีอะไร|ได้บ้าง|บ้างไหม|กี่ประเภท|ประเภท(ไหน|ใด|อะไร)|ทั้งหมด|ทุกอย่าง|ทุกประเภท|สรุป(ให้|มา|ทั้ง)?|รายการ|list|overview|ภาพรวม/i;
 
+/** A document that states the company's own details, not one that mentions invoices. */
+const COMPANY_RECORD = /^\s*\|\s*ที่อยู่บริษัท\s*\||เลข(?:ประจำตัว)?ผู้เสียภาษี(?:อากร)?[^\d\n]{0,20}\d/m;
+const evidenceConcepts = (block: string): string[] => [
+  ...queryConcepts(block).filter(c => c !== 'company_billing'),
+  ...(COMPANY_RECORD.test(block) ? ['company_billing'] : []),
+];
+
 function norm(s: string): string {
   return canonicalQuery(s).replace(/[^฀-๿a-z0-9]/g, "");
 }
@@ -62,12 +69,16 @@ export function selectDocs(question: string, fullBundle: string, history: readon
   const query = retrievalQuery(question, history);
   const sources = (bs: string[]) => bs.map(b => ({ title: b.split('\n')[0]!.replace(/^##\s*/, ''), url: /แหล่งอ้างอิง:\s*(https?:\/\/\S+)/.exec(b)?.[1] }));
   const base = { total: blocks.length, fullChars, contextUsed: query !== canonicalQuery(question) };
-  const concepts = queryConcepts(query);
+  const asked = queryConcepts(query);
+  // An address requested for an invoice is the registered company record, not the
+  // directions to the office. Without such a record, keep the ordinary selection.
+  const billing = asked.includes('company_billing') && blocks.some(b => COMPANY_RECORD.test(b));
+  const concepts = asked.filter(c => c === 'company_billing' ? billing : !(billing && c === 'address' && !/เดินทาง/.test(query)));
   // Keep complete policy documents and their explicit references for these
   // narrow lookups. This also keeps the returned set small on short KB bundles.
   const focused = concepts.length > 0 && concepts.every(c =>
-    ['uniform', 'overtime', 'meeting_room', 'org_chart'].includes(c)) &&
-    blocks.some(b => queryConcepts(b).some(c => concepts.includes(c)));
+    ['uniform', 'overtime', 'meeting_room', 'org_chart', 'company_billing'].includes(c)) &&
+    blocks.some(b => evidenceConcepts(b).some(c => concepts.includes(c)));
 
   // Already small, or an unscoped broad question → use everything.
   if (!focused && fullChars <= BUDGET_CHARS)
@@ -86,7 +97,7 @@ export function selectDocs(question: string, fullBundle: string, history: readon
     const titleLine = b.split("\n", 1)[0] || "";
     // Explicit topic in a title outranks generic shared words such as สวัสดิการ.
     const topicHits = queryConcepts(titleLine).filter(c => concepts.includes(c)).length;
-    const bodyHits = queryConcepts(b).filter(c => concepts.includes(c)).length;
+    const bodyHits = evidenceConcepts(b).filter(c => concepts.includes(c)).length;
     const technicalHits=terms.filter(t=>canonicalQuery(b).includes(t.toLowerCase())).length;
     const source = /แหล่งอ้างอิง:\s*(https?:\/\/\S+)/.exec(b)?.[1];
     const verifiedPrior = bodyHits && source && priorUrls.has(source) ? 2000 : 0;
@@ -117,7 +128,8 @@ export function selectDocs(question: string, fullBundle: string, history: readon
   for (let depth = 0; depth < 2; depth++) {
     // An index/contents page mentions every chapter. Follow references from
     // topic-matched documents when present so that index cannot pull all KB in.
-    const bodies = picked.filter(p=>!hasTitleMatch||p.topicHits>0).map(p => p.b.split('\n').slice(2).join('\n')).join('\n');
+    // The company record sits on such an index, so never follow it for billing.
+    const bodies = picked.filter(p=>(!hasTitleMatch||p.topicHits>0) && !(billing && COMPANY_RECORD.test(p.b))).map(p => p.b.split('\n').slice(2).join('\n')).join('\n');
     const chapters = new Set([...bodies.matchAll(/(?:หมวด|บท)(?:ที่)?\s*(\d+)/g)].map(m => m[1]));
     const additions = scored.filter(s => !seen.has(s.i) && (
       [...s.b.split('\n')[0]!.matchAll(/(?:หมวด|บท)(?:ที่)?\s*(\d+)/g)].some(m => chapters.has(m[1])) ||

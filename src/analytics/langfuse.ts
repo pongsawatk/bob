@@ -16,7 +16,7 @@
 /** Test/bot senders excluded before any metric (run-eval.mjs, dev server, CLIs). */
 export const EXCLUDED_USER_IDS = new Set(["eval", "dev-user", "test-user", "cli", "smoke", "qa", "migration-smoke"]);
 const TEST_CHANNELS = new Set(['eval', 'test', 'dev', 'cli', 'smoke', 'qa', 'migration-smoke']);
-/** Per-category max_tokens from domainBot.ts — a turn at/over its cap was truncated. */
+/** Historical estimate only for traces predating finishReason. */
 export const OUTPUT_TOKEN_CAP: Record<string, number> = { HR: 1300, PRODUCT: 2000, IT: 2000, GENERAL: 800 };
 /** Only these traces are user turns. */
 export const TRACE_NAME = "bob-chat";
@@ -182,7 +182,8 @@ export function normalizeTrace(t: RawTrace): NormalizedTurn | null {
     latencyMs,
     costUsd: num(t.totalCost),
     outputTokens,
-    truncated: cap != null && outputTokens >= cap,
+    truncated: typeof md.finishReason === 'string' && md.finishReason
+      ? md.finishReason === 'length' : cap != null && outputTokens >= cap,
     // v5 requires trace tags to be known before child observations start. The
     // pipeline also records late-bound classification tags on root metadata.
     fromCache: tags.includes("precache") || metadataTags.includes("precache") || md.fromCache === true,

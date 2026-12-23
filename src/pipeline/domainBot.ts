@@ -136,7 +136,7 @@ export async function callDomainBot(
       cacheSystem: env.MODEL_PRODUCT.startsWith("anthropic/"),
       userContext: profileBlock,
     });
-    return { ...result, category, model: env.MODEL_PRODUCT, promptVersion, promptMs, kbMs };
+    return { ...result, category, model: result.actualModel ?? result.requestedModel ?? env.MODEL_PRODUCT, promptVersion, promptMs, kbMs };
   }
 
   if (category === 'IT') {

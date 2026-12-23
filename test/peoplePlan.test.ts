@@ -26,6 +26,87 @@ const person=(ref:string,team?:string):IntentResult=>({subIntent:'PERSON_LOOKUP'
 const deps=(intent:IntentResult):PeopleDeps=>({intentLlm:async()=>JSON.stringify(intent),responderLlm:async()=>{throw Error('must use facts')},deterministicResponses:true,getDirectory:async()=>directory,getKnownNames:async()=>[]});
 const run=(q:string,i:IntentResult,ctx:PeopleContext={})=>handlePeopleQuery(q,deps(i),ctx);
 
+test('profile labels and direct supervisor use the verified actor, not an invented team', async () => {
+  const local = {...deps(roster('Corporate Department')), intentLlm:async()=>{throw Error('unexpected model call')}};
+  const requester = {email:'c1@example.test'};
+  for (const q of ['Corporate Department ฉันคืออะไร','ไม่แน่ใจเรื่อง Corporate Department ผม']) {
+    const r = await handlePeopleQuery(q,local,{requester});
+    assert.equal(r.identityOutcome,'SELF_RESOLVED');
+    assert.match(r.text,/Department: ConTech/);
+    assert.equal((await handlePeopleQuery(q,local,{})).errorStage,'IDENTITY');
+  }
+  for (const q of ['ใครคือหัวหน้าโดนตรงผม','หัวหน้าโดยตรงของฉันคือใคร']) {
+    const r = await handlePeopleQuery(q,local,{requester:{email:'it@example.test'}});
+    assert.deepEqual(r.matchedEmails,['lead@example.test']);
+    assert.match(r.text,/Supervisor 1/);
+  }
+  const named = await run('ผมอยากรู้ Corporate Department ของเอชอาร์',person('เอชอาร์','Corporate Department'),{requester});
+  assert.deepEqual(named.matchedEmails,['hr@example.test']);
+  assert.match(named.text,/Department: Human Resources/);
+});
+
+test('only an outstanding subject question accepts a self confirmation',async()=>{
+  const requester={email:'it@example.test'};
+  const ask=await run('หัวหน้าโดยตรงคือ',roster('Example'),{requester});
+  assert.equal(ask.errorStage,'NEEDS_CLARIFICATION');
+  assert.equal(isPeopleFollowUp('ผมไง',ask.conversation),true);
+  assert.equal(isPeopleFollowUp('ผมไง',{...ask.conversation!,at:0}),false);
+  assert.equal(isPeopleFollowUp('ผมไง',{...ask.conversation!,pending:['it@example.test']}),false);
+  const answer=await run('ของผม',roster('Example'),{requester,conversation:ask.conversation});
+  assert.deepEqual(answer.matchedEmails,['lead@example.test']);
+  assert.equal(isPeopleFollowUp('ผมไง',answer.conversation),false);
+  assert.equal((await run('ผมไง',roster('Example'),{conversation:ask.conversation})).errorStage,'IDENTITY');
+  assert.equal((await run('เงินเดือนของผม',roster('Example'),{requester,conversation:ask.conversation})).errorStage,'POLICY_REFUSE');
+});
+
+test('a bare field continues one resolved person and asks when the subject is open',async()=>{
+  const requester={email:'c1@example.test'};
+  const it=person('กิตติศักดิ์ ไอที');
+  const boss='หัวหน้าโดยตรงคือ';
+  const named=await run('กิตติศักดิ์ ไอที อยู่ทีมไหน',it,{requester});
+  const next=await run(boss,roster('Example'),{requester,conversation:named.conversation});
+  assert.deepEqual(next.matchedEmails,['lead@example.test']);
+  // Employee or supervisor? A stale answer, a roster, or no answer is equally open.
+  const list=await run('Contech มีใครบ้าง',roster('Contech'),{requester});
+  for (const conversation of [next.conversation,{...named.conversation!,at:0},list.conversation,undefined])
+    assert.equal((await run('อายุงานเท่าไหร่แล้วคะ',roster('Example'),{requester,conversation})).errorStage,'NEEDS_CLARIFICATION');
+  const own={email:'it@example.test'};
+  const self=await run('Corporate Department ผม',roster('Example'),{requester:own});
+  const mine=await run(boss,roster('Example'),{requester:own,conversation:self.conversation});
+  assert.equal(mine.identityOutcome,'SELF_RESOLVED');
+  assert.deepEqual(mine.matchedEmails,['lead@example.test']);
+});
+
+test('a name answering the subject question keeps the field; a new question does not',async()=>{
+  const it=person('กิตติศักดิ์ ไอที');
+  const {conversation}=await run('หัวหน้าโดยตรงคือ',roster('Example'));
+  assert.deepEqual((await run('กิตติศักดิ์ ไอที ครับ',it,{conversation})).matchedEmails,['lead@example.test']);
+  assert.deepEqual((await run('กิตติศักดิ์ ไอที คือใคร',it,{conversation})).matchedEmails,['it@example.test']);
+});
+
+test('the self kill-switch never offers or binds the asker',async()=>{
+  const off={...deps(roster('Example')),selfEnabled:false};
+  const requester={email:'it@example.test'};
+  const ask=await handlePeopleQuery('หัวหน้าโดยตรงคือ',off,{requester});
+  assert.equal(ask.errorStage,'NEEDS_CLARIFICATION');assert.doesNotMatch(ask.text,/ของคุณเอง|ของผม/);
+  for (const [q,conversation] of [['ใครคือหัวหน้าโดนตรงผม',undefined],['ของผม',ask.conversation]] as const) {
+    const r=await handlePeopleQuery(q,off,{requester,conversation});
+    assert.equal(r.identityOutcome,undefined);assert.equal(r.resultCount,0);
+  }
+});
+
+test('a department value is a team filter: counts stay counts, even with a pronoun',async()=>{
+  const requester={email:'c1@example.test'};
+  const count={...roster('Marketing'),countOnly:true,requestedFields:['department']};
+  for (const q of ['Corporate Department Marketing มีกี่คน','Corporate Department Marketing ของเรามีกี่คน']) {
+    const r=await run(q,count,{requester});
+    assert.equal(r.identityOutcome,undefined);assert.equal(r.resultCount,1);
+    assert.match(r.text,/department Marketing มีทั้งหมด 1 คน/);assert.doesNotMatch(r.text,/คอนเทค/);
+  }
+  const list=await run('Corporate Department Marketing มีใครบ้าง',roster('Marketing'),{requester});
+  assert.match(list.text,/c2@example.test/);
+});
+
 test('HR aliases resolve primary structure and explicit Department does not union Org',()=>{
  assert.equal(retrieve({directory,intent:roster('HR')}).totalMatches,1);
  assert.deepEqual(retrieve({directory,intent:roster('Contech')}).candidateIds.sort(),['c1@example.test','c2@example.test']);

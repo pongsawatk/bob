@@ -30,6 +30,17 @@ test('self tenure, mixed language fields, and confirmed actor identity',async()=
   const named=await run('ผมอยากรู้ว่าตัวอย่าง5อายุงานเท่าไร',{...self,searchParams:{personRef:'ตัวอย่าง5'}},ctx);
   assert.deepEqual(named.matchedEmails,['example5@example.test']);
 });
+test('subjectless questions ask first and retain the requested fields when confirmed',async()=>{
+  const requester={email:'example0@example.test'};
+  for (const question of ['อายุงานเท่าไหร่แล้วคะ','Corporate Department คืออะไร และอายุงานเท่าไหร่แล้ว','Corporate Department กับอายุงานกี่ปีแล้ว']) {
+    const ask=await run(question,roster,{requester});
+    assert.equal(ask.errorStage,'NEEDS_CLARIFICATION');
+    const r=await run('ผมไง',roster,{requester,conversation:ask.conversation});
+    assert.equal(r.identityOutcome,'SELF_RESOLVED');
+    assert.match(r.text,/อายุงาน \(ปี\)/);
+    if (question.includes('Department')) assert.match(r.text,/Department: Testing/);
+  }
+});
 test('unsupported age and employment fields do not return substitute facts',async()=>{
   const age=await run('ตัวอย่าง5 อายุเท่าไหร่',{...self,searchParams:{personRef:'ตัวอย่าง5'}});
   assert.equal(age.errorStage,'POLICY_REFUSE');assert.doesNotMatch(age.text,/อายุงาน \(ปี\)/);

@@ -1,6 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 process.env.OPENROUTER_API_KEY ??= 'fixture';
+// This file runs with explicit overrides; evaluation.test.ts covers the defaults.
+const OVERRIDES = { HR: 'anthropic/claude-sonnet-5.5', IT: 'anthropic/claude-sonnet-5', PRODUCT: 'anthropic/claude-haiku-5.5' } as const;
+for (const [role, model] of Object.entries(OVERRIDES)) process.env[`MODEL_${role}`] = model;
+// Use the local fallback prompts.
+process.env.LANGFUSE_PUBLIC_KEY = '';
+process.env.LANGFUSE_SECRET_KEY = '';
 const { buildLLMBody, callLLM } = await import('../src/llm/openrouter.js');
 const { renderPrompt } = await import('../src/prompts/render.js');
 const { ARMS, modelSettings } = await import('../src/llm/modelConfig.js');
@@ -11,6 +17,33 @@ const { selectDocs } = await import('../src/kb/select.js');
 const { answerQuery } = await import('../src/kb/query.js');
 const { appendHistory, getHistory, clearHistory, historyEpoch } = await import('../src/channels/history.js');
 const { withConversationTurn } = await import('../src/channels/turns.js');
+const { callDomainBot } = await import('../src/pipeline/domainBot.js');
+// Read on every modelSettings() call, so clear them after all imports.
+for (const role of Object.keys(OVERRIDES)) delete process.env[`EFFORT_${role}`];
+
+test('MODEL_* and EFFORT_* overrides win over the production defaults', t => {
+  t.after(() => { for (const role of Object.keys(OVERRIDES)) delete process.env[`EFFORT_${role}`]; });
+  for (const role of ['HR', 'IT', 'PRODUCT'] as const) {
+    assert.equal(modelSettings(role).model, OVERRIDES[role]);
+    assert.equal(modelSettings(role).effort, 'medium');
+    process.env[`EFFORT_${role}`] = 'low';
+    assert.equal(modelSettings(role).effort, 'low');
+  }
+});
+test('PRODUCT reports the model the provider served, or the requested one when it is not supplied', async t => {
+  let served: string | undefined;
+  t.mock.method(globalThis, 'fetch', async (url, opts) => {
+    if (!String(url).startsWith('https://openrouter.ai/')) throw Error('Unexpected request');
+    assert.equal(JSON.parse(String(opts?.body)).model, OVERRIDES.PRODUCT);
+    return Response.json({ model: served, choices: [{ finish_reason: 'stop', message: { content: 'ok' } }] });
+  });
+  const kb = { getHRBundle: async () => 'evidence', getProductBundle: async () => 'evidence' };
+  const ask = () => callDomainBot('PRODUCT', 'question', 'tester', '', [], undefined, kb);
+  served = 'provider/actual-model';
+  assert.equal((await ask()).model, 'provider/actual-model');
+  served = undefined;
+  assert.equal((await ask()).model, OVERRIDES.PRODUCT);
+});
 
 for (const [arm, config] of Object.entries(ARMS)) test(`${arm}: compatible effort, strict parameters, no custom temperature`, () => {
   const b = buildLLMBody({ ...config, systemPrompt: 'policy', messages: [], temperature: .3, cacheSystem: true });

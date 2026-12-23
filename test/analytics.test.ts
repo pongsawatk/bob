@@ -129,8 +129,10 @@ test("normalizeTrace: drops excluded/bot users and non-bob-chat traces", () => {
   assert.equal(normalizeTrace({ id: "x", timestamp: "2026-07-01T00:00:00Z", name: "bob-chat", userId: "" }), null);
 });
 
-test("normalizeTrace: truncation = outputTokens >= per-category cap", () => {
+test("normalizeTrace: provider finish reason takes priority over historical token caps", () => {
   const base = { id: "x", timestamp: "2026-07-01T00:00:00Z", name: "bob-chat", userId: "a@b.com" };
+  assert.equal(normalizeTrace({ ...base, metadata: { category: "HR", outputTokens: 1800, finishReason: "stop" } })!.truncated, false);
+  assert.equal(normalizeTrace({ ...base, metadata: { category: "IT", outputTokens: 900, finishReason: "length" } })!.truncated, true);
   assert.equal(normalizeTrace({ ...base, tags: ["teams", "HR"], metadata: { category: "HR", outputTokens: 1300 } })!.truncated, true);
   assert.equal(normalizeTrace({ ...base, tags: ["teams", "HR"], metadata: { category: "HR", outputTokens: 1299 } })!.truncated, false);
   assert.equal(normalizeTrace({ ...base, tags: ["teams", "PRODUCT"], metadata: { category: "PRODUCT", outputTokens: 1300 } })!.truncated, false);

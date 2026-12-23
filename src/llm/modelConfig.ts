@@ -2,10 +2,11 @@ import { env } from '../env.js';
 
 export type Effort = 'low' | 'medium' | 'high';
 export type ModelRole = 'HR' | 'IT' | 'PRODUCT' | 'GENERAL' | 'ROUTER' | 'PEOPLE' | 'PEOPLE_INTENT';
-export const MODEL_CONFIG_VERSION = '2026-10-08.1';
+export const MODEL_CONFIG_VERSION = '2026-12-23.1';
 export const ARMS = {
   'sonnet5-medium': { model: 'anthropic/claude-sonnet-5', effort: 'medium' },
   'sonnet55-medium': { model: 'anthropic/claude-sonnet-5.5', effort: 'medium' },
+  'sonnet56-medium': { model: 'anthropic/claude-sonnet-5.6', effort: 'medium' },
   'gemini38-low': { model: 'google/gemini-3.8-flash', effort: 'low' },
   'haiku55-low': { model: 'anthropic/claude-haiku-5.5', effort: 'low' },
 } as const;

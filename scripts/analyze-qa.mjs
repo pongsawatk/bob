@@ -1,6 +1,7 @@
 // Analyze real user Q&A from Langfuse traces.
 // Usage: node --import tsx scripts/analyze-qa.mjs [days=2] [--raw|--review-only] [--split=<ISO timestamp>]
 import { loadEnv } from "./_load-env.mjs";
+import { fetchReviewScores } from "../src/analytics/reviewScores.ts";
 loadEnv();
 
 const DAYS = Number(process.argv.find((a) => /^\d+$/.test(a))) || 2;
@@ -27,25 +28,10 @@ const allTraces = await fetchTraces(
   { fromMs: fromDate.getTime(), toMs: asOf.getTime() },
 );
 
-async function readScores(name) {
-  const scores = [];
-  const authorization = 'Basic ' + Buffer.from(PUB + ':' + SEC).toString('base64');
-  for (let page = 1; ; page++) {
-    const query = new URLSearchParams({ name, fromTimestamp: fromDate.toISOString(),
-      toTimestamp: asOf.toISOString(), page: String(page), limit: '100' });
-    const res = await fetch(HOST + '/api/public/v2/scores?' + query, { headers: { authorization } });
-    if (!res.ok) throw new Error('Scores HTTP ' + res.status);
-    const body = await res.json();
-    if (!Array.isArray(body.data) || !Number.isInteger(body.meta?.totalPages)) throw new Error('Incomplete score page');
-    // Langfuse annotation scores are explicitly assigned by a human reviewer.
-    scores.push(...body.data.filter(s => name !== 'answer-review' || s.source === 'ANNOTATION'));
-    if (page >= body.meta.totalPages || !body.data.length) return scores;
-  }
-}
-
 let scores = null;
 try {
-  scores = (await Promise.all([readScores('user-feedback'), readScores('answer-review')])).flat();
+  scores = await fetchReviewScores({ host: HOST, publicKey: PUB, secretKey: SEC },
+    { fromMs: fromDate.getTime(), toMs: asOf.getTime() });
 } catch (err) {
   console.error('Feedback and human verdicts unavailable:', err.message);
 }

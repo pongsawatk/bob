@@ -50,7 +50,7 @@ const ALIASES: AliasEntry[] = [
 export type GroupField = 'org' | 'subOrg' | 'group' | 'department' | 'team';
 /** Honor a literal column + live value before accepting an LLM's split of that phrase. */
 export function explicitColumnScope(query: string, dir: ProfileMap): { dimension: GroupField; value: string } | undefined {
-  const markers=[...query.matchAll(/\b(corporate\s+department|department|function\s*\/\s*team|sub\s*org|org|group)\b/gi)];
+  const markers=[...query.matchAll(/\b(corporate\s*department|department|function\s*\/\s*team|sub\s*org|org|group)\b/gi)];
   if(markers.length!==1)return;
   const marker=markers[0]!;
   const key=norm(marker[1]).replace(/\s+/g,'');

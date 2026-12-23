@@ -30,6 +30,23 @@ function checkHolidayPrecache(message: string): PrecacheHit | null {
   };
 }
 
+// "รีเซ็ตข้อมูลหน่อย" is NOT a reset command (see isClearCommand in channels/teams.ts),
+// yet the GENERAL model used to claim it had reset the conversation. Help text only —
+// nothing is cleared here. Anchored to the whole message: naming any other target
+// (password, device, system) or adding a further request falls through to the router.
+const RESET_HELP_PATTERN =
+  /^(?:(?:bob|บ๊อบ|บอบ)\s*)?(?:(?:รบกวน|กรุณา|ช่วย|ขอ)\s*)*(?:รี\s?เ(?:ซ|ช)็?(?:ต|ท)|reset)\s*ข้?อม(?:ู|ุ)ล\s*(?:(?:ให้|หน่อย|ที|ด้วย|ได้ไหม|ได้มั้ย|ได้มั๊ย|นะ|ครับ|คับ|ค่ะ|คะ|ค่า|จ้า)\s*)*[!?.ๆ\s]*$/i;
+
+const RESET_HELP_ANSWER =
+  "ตอนนี้ยังไม่ได้รีเซ็ตหรือลบอะไรนะครับ\n" +
+  "ถ้าต้องการล้างความจำบทสนทนาของ BOB ในแชต Teams นี้ ให้พิมพ์ /reset ส่งมาได้เลยครับ คำสั่งนี้ล้างเฉพาะความจำที่ BOB ใช้คุยต่อเนื่อง ไม่ได้ลบข้อความในแชต\n" +
+  "ถ้าหมายถึงรหัสผ่าน อุปกรณ์ หรือข้อมูลในระบบอื่น บอกชื่อระบบและสิ่งที่ต้องการรีเซ็ตเพิ่มได้ครับ";
+
+function checkResetHelp(message: string): PrecacheHit | null {
+  if (message.length > 60 || !RESET_HELP_PATTERN.test(message)) return null;
+  return { category: "GENERAL", answer: RESET_HELP_ANSWER };
+}
+
 // Simple keyword → instant response map (seed from common questions)
 const FAQ: Array<{ pattern: RegExp; answer: string; category: "HR" | "GENERAL" }> = [
   {
@@ -60,5 +77,5 @@ export function checkPrecache(message: string): PrecacheHit | null {
       return { answer: item.answer, category: item.category };
     }
   }
-  return checkHolidayPrecache(trimmed);
+  return checkResetHelp(trimmed) ?? checkHolidayPrecache(trimmed);
 }

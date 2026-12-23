@@ -154,7 +154,7 @@ test('IT model receives current source and user topic only, never old assistant 
 
 test('ISO certificate requests override ambiguous routes while explanations, TLS and unsafe routes keep theirs', () => {
   const route = { category: 'HR' as const, needsClarification: true };
-  for (const question of ['ขอเอกสารใบ cer iso29110 หน่อย', 'มีไฟล์ Cer 29110 ไหม ส่งให้ดูหน่อย', 'cer ISO29110', 'ขอลิงก์ใบรับรอง ISO/IEC 29110-4-1']) {
+  for (const question of ['มีไฟล์ cer ISO 29110 ไหม', 'หา Certifiate ISO 29110 ให้หน่อย', 'ขอเอกสารใบ cer iso29110 หน่อย', 'มีไฟล์ Cer 29110 ไหม ส่งให้ดูหน่อย', 'cer ISO29110', 'ขอลิงก์ใบรับรอง ISO/IEC 29110-4-1']) {
     assert.deepEqual(decideRoute(route, question), { category: 'IT', reason: 'it_certificate' });
   }
   const history = [{ role: 'user' as const, content: 'cer ISO29110' }];
